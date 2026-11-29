@@ -11,11 +11,11 @@ SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
 StructuredPopulationCore = "33358fd2-7d60-4541-bded-caea801370e0"
 
 [sources]
-Ark = {url = "https://github.com/ark-ecs/Ark.jl"}
-StructuredPopulationCore = {path = "../ProjectionModels.jl"}
-IntegralProjectionModels = {path = "../IntegralProjectionModels.jl"}
+Ark = {rev = "main", url = "https://github.com/ark-ecs/Ark.jl"}
 DynamicalResilience = {url = "https://github.com/ecorecipes/DynamicalResilience.jl"}
+IntegralProjectionModels = {url = "https://github.com/ecorecipes/IntegralProjectionModels.jl"}
 ResilienceCore = {url = "https://github.com/ecorecipes/ResilienceCore.jl"}
+StructuredPopulationCore = {rev = "main", url = "https://github.com/ecorecipes/ProjectionModels.jl"}
 
 [compat]
 CommonSolve = "0.2"
@@ -25,7 +25,7 @@ Random = "1"
 ResilienceCore = "0.1"
 SciMLBase = "3.58"
 StructuredPopulationCore = "0.1"
-julia = "1.11"
+julia = "1.13"
 
 [extras]
 DynamicalResilience = "54629d0c-0bd5-4489-a333-4d325b057304"

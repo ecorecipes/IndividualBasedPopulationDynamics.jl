@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         version:
-          - '1.11'
+          - '1.13'
           - '1'
         os:
           - ubuntu-latest
@@ -26,20 +26,7 @@ jobs:
         arch:
           - x64
     steps:
-      - name: Checkout IndividualBasedPopulationDynamics.jl
-        uses: actions/checkout@v4
-        with:
-          path: IndividualBasedPopulationDynamics.jl
-      - name: Checkout ProjectionModels.jl
-        uses: actions/checkout@v4
-        with:
-          repository: ecorecipes/ProjectionModels.jl
-          path: ProjectionModels.jl
-      - name: Checkout IntegralProjectionModels.jl
-        uses: actions/checkout@v4
-        with:
-          repository: ecorecipes/IntegralProjectionModels.jl
-          path: IntegralProjectionModels.jl
+      - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.version }}
@@ -48,11 +35,7 @@ jobs:
         with:
           cache-compiled: 'true'
       - uses: julia-actions/julia-buildpkg@v1
-        with:
-          project: IndividualBasedPopulationDynamics.jl
       - uses: julia-actions/julia-runtest@v1
-        with:
-          project: IndividualBasedPopulationDynamics.jl
   docs:
     name: Documentation
     runs-on: ubuntu-latest
@@ -60,20 +43,7 @@ jobs:
       contents: write
       statuses: write
     steps:
-      - name: Checkout IndividualBasedPopulationDynamics.jl
-        uses: actions/checkout@v4
-        with:
-          path: IndividualBasedPopulationDynamics.jl
-      - name: Checkout ProjectionModels.jl
-        uses: actions/checkout@v4
-        with:
-          repository: ecorecipes/ProjectionModels.jl
-          path: ProjectionModels.jl
-      - name: Checkout IntegralProjectionModels.jl
-        uses: actions/checkout@v4
-        with:
-          repository: ecorecipes/IntegralProjectionModels.jl
-          path: IntegralProjectionModels.jl
+      - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1'
@@ -82,15 +52,11 @@ jobs:
           cache-compiled: 'true'
       - name: Install dependencies
         run: |
-          julia --project=IndividualBasedPopulationDynamics.jl/docs -e '
+          julia --project=docs -e '
             using Pkg
-            Pkg.develop([
-              PackageSpec(path="ProjectionModels.jl"),
-              PackageSpec(path="IntegralProjectionModels.jl"),
-              PackageSpec(path="IndividualBasedPopulationDynamics.jl"),
-            ])
+            Pkg.develop(PackageSpec(path=pwd()))
             Pkg.instantiate()'
       - name: Build and deploy docs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: julia --project=IndividualBasedPopulationDynamics.jl/docs IndividualBasedPopulationDynamics.jl/docs/make.jl
+        run: julia --project=docs docs/make.jl
