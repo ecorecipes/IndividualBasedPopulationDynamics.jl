@@ -43,7 +43,7 @@ step: in a bin (or stage) that must lose individuals, that many are removed unif
 random among those in it; in one that must gain, new individuals are added with traits
 uniform in the bin. So a perturbation acts at the resolution of the mesh.
 """
-struct IBMProblem{R,D,T<:Real} <: SciMLBase.AbstractSciMLProblem
+struct IBMProblem{R,D,T<:Real,P,CB} <: SciMLBase.AbstractSciMLProblem
     rates::R
     u0::Vector{Float64}
     tspan::Tuple{T,T}
@@ -51,13 +51,15 @@ struct IBMProblem{R,D,T<:Real} <: SciMLBase.AbstractSciMLProblem
     dt::Float64
     seed::UInt64
     eviction::Symbol
+    p::P
+    callback::CB
 end
 
 _stage_model(r) = r isa StageVitalRates
 _nstates(r, domain) = _stage_model(r) ? size(r.Qtrans, 1) : domain.n_meshpoints
 
 function IBMProblem(rates, u0, tspan; domain=nothing, dt::Real=1, seed::Integer=0,
-                    eviction::Symbol=:reflect)
+                    eviction::Symbol=:reflect, p=nothing, callback=nothing)
     rates isa Union{VitalRates,CTVitalRates,StageVitalRates} ||
         throw(ArgumentError("rates must be VitalRates, CTVitalRates or StageVitalRates, got $(typeof(rates))"))
     _stage_model(rates) || domain !== nothing ||
@@ -74,19 +76,25 @@ function IBMProblem(rates, u0, tspan; domain=nothing, dt::Real=1, seed::Integer=
     t0, t1 = tspan isa Real ? (zero(tspan), tspan) : tspan
     T = promote_type(typeof(t0), typeof(t1))
     return IBMProblem(rates, Vector{Float64}(u0), (T(t0), T(t1)), domain, Float64(dt),
-                      UInt64(seed), eviction)
+                      UInt64(seed), eviction, p, callback)
+end
+
+function IBMProblem(rates, u0, tspan, p; domain=nothing, dt::Real=1, seed::Integer=0,
+                    eviction::Symbol=:reflect, callback=nothing)
+    return IBMProblem(rates, u0, tspan; domain, dt, seed, eviction, p, callback)
 end
 
 """
-    remake(prob::IBMProblem; rates, u0, tspan, domain, dt, seed, eviction)
+    remake(prob::IBMProblem; rates, u0, tspan, domain, dt, seed, eviction, p, callback)
 
 A copy of the problem with some fields changed, for example `remake(prob; seed=2)` for
-another replicate or `remake(prob; u0=n)` for another initial population.
+another replicate, `remake(prob; u0=n)` for another initial population, or
+`remake(prob; p=..., callback=...)`.
 """
 function SciMLBase.remake(prob::IBMProblem; rates=prob.rates, u0=prob.u0, tspan=prob.tspan,
                           domain=prob.domain, dt=prob.dt, seed=prob.seed,
-                          eviction=prob.eviction)
-    return IBMProblem(rates, u0, tspan; domain, dt, seed, eviction)
+                          eviction=prob.eviction, p=prob.p, callback=prob.callback)
+    return IBMProblem(rates, u0, tspan; domain, dt, seed, eviction, p, callback)
 end
 
 function Base.show(io::IO, p::IBMProblem)
@@ -211,18 +219,20 @@ with the interface of a SciML integrator:
 - Changing `integ.u` in place takes effect before the next step once
   `derivative_discontinuity!(integ, true)` (or `u_modified!`) is called.
 """
-mutable struct IBMIntegrator{P<:IBMProblem,W}
+mutable struct IBMIntegrator{P<:IBMProblem,W,Pa,CB}
     prob::P
     alg::IBMStepping
     world::W
     rng::Random.Xoshiro
     t::Float64
+    p::Pa
     retcode::SciMLBase.ReturnCode.T
     saveat::Any
     save_everystep::Bool
     save_end::Bool
     sol_u::Vector{Vector{Float64}}
     sol_t::Vector{Float64}
+    callbacks::CB
     _u::Vector{Float64}
     _fresh::Bool
     _modified::Bool
@@ -247,7 +257,40 @@ function Base.setproperty!(integ::IBMIntegrator, name::Symbol, v)
     end
     return setfield!(integ, name, convert(fieldtype(typeof(integ), name), v))
 end
-Base.propertynames(::IBMIntegrator) = (:u, :t, :prob, :alg, :world, :retcode)
+Base.propertynames(::IBMIntegrator) = (:u, :t, :p, :prob, :alg, :world, :retcode)
+
+_ibm_callbacks(::Nothing) = ()
+_ibm_callbacks(cb::SciMLBase.DiscreteCallback) = (cb,)
+function _ibm_callbacks(cs::SciMLBase.CallbackSet)
+    isempty(cs.continuous_callbacks) ||
+        throw(ArgumentError("continuous callbacks are not supported for IBMProblem"))
+    return Tuple(cs.discrete_callbacks)
+end
+function _ibm_callbacks(cbs::Union{Tuple,AbstractVector})
+    return Tuple(Iterators.flatten(map(_ibm_callbacks, cbs)))
+end
+function _ibm_callbacks(f::Function)
+    return (SciMLBase.DiscreteCallback((u, t, integ) -> true, f;
+                                       save_positions=(false, false)),)
+end
+function _ibm_callbacks(cb)
+    throw(ArgumentError("callback must be a DiscreteCallback, CallbackSet, Function, or collection thereof, got $(typeof(cb))"))
+end
+
+function _apply_callbacks!(integ::IBMIntegrator)
+    isempty(integ.callbacks) && return nothing
+    for cb in integ.callbacks
+        if cb.condition(integ.u, integ.t, integ)
+            u_before = copy(integ.u)
+            cb.affect!(integ)
+            if getfield(integ, :_modified) || getfield(integ, :_u) != u_before
+                setfield!(integ, :_modified, true)
+                _sync!(integ)
+            end
+        end
+    end
+    return nothing
+end
 
 function Base.show(io::IO, integ::IBMIntegrator)
     return print(io, "IBMIntegrator at t = ", integ.t, " (", sum(integ.u), " individuals)")
@@ -282,22 +325,32 @@ end
 
 """
     init(prob::IBMProblem, alg=IBMStepping(); seed=nothing, saveat=nothing,
-         save_everystep=saveat === nothing, save_start=true, save_end=true)
+         save_everystep=saveat === nothing, save_start=true, save_end=true,
+         callback=nothing)
 
 Set up an [`IBMProblem`](@ref) for stepping. `seed` runs with that seed instead of the
 problem's; `saveat` is a spacing or a collection of times at which `solve!` records the
-state.
+state; `callback` is combined with `prob.callback` (problem's first).
 """
 function CommonSolve.init(prob::IBMProblem, alg::IBMStepping=IBMStepping(); seed=nothing,
                           saveat=nothing, save_everystep::Bool=saveat === nothing,
-                          save_start::Bool=true, save_end::Bool=true)
+                          save_start::Bool=true, save_end::Bool=true, callback=nothing)
     seed === nothing || (prob = SciMLBase.remake(prob; seed=seed))
     saveat isa Real && saveat <= 0 && throw(ArgumentError("saveat must be positive, got $saveat"))
+    cbs = (_ibm_callbacks(prob.callback)..., _ibm_callbacks(callback)...)
     rng = Random.Xoshiro(prob.seed)
     world = _new_world(prob, rng)
-    integ = IBMIntegrator(prob, alg, world, rng, Float64(prob.tspan[1]),
+    integ = IBMIntegrator(prob, alg, world, rng, Float64(prob.tspan[1]), prob.p,
                           SciMLBase.ReturnCode.Default, saveat, save_everystep, save_end,
-                          Vector{Float64}[], Float64[], Float64[], false, false)
+                          Vector{Float64}[], Float64[], cbs, Float64[], false, false)
+    for cb in cbs
+        u_before = copy(integ.u)
+        cb.initialize(cb, integ.u, integ.t, integ)
+        if getfield(integ, :_modified) || getfield(integ, :_u) != u_before
+            setfield!(integ, :_modified, true)
+            _sync!(integ)
+        end
+    end
     save_start && _save!(integ)
     return integ
 end
@@ -313,7 +366,8 @@ function CommonSolve.step!(integ::IBMIntegrator, n::Integer=1)
         k = round(Int, (integ.t - integ.prob.tspan[1]) / integ.prob.dt) + 1
         setfield!(integ, :t, integ.prob.tspan[1] + k * integ.prob.dt)
         setfield!(integ, :_fresh, false)
-        _should_save(integ) && _save!(integ)
+        _apply_callbacks!(integ)
+        (_should_save(integ) || integ.retcode == SciMLBase.ReturnCode.Terminated) && _save!(integ)
     end
     return integ
 end
@@ -332,9 +386,12 @@ function CommonSolve.solve!(integ::IBMIntegrator)
     while !_finished(integ)
         step!(integ)
     end
+    for cb in integ.callbacks
+        cb.finalize(cb, integ.u, integ.t, integ)
+    end
     integ.retcode == SciMLBase.ReturnCode.Default &&
         (integ.retcode = SciMLBase.ReturnCode.Success)
-    return IBMSolution(integ.sol_u, integ.sol_t, integ.prob, integ.retcode)
+    return IBMSolution(integ.sol_u, integ.sol_t, integ.prob, integ.alg, integ.retcode)
 end
 
 """
@@ -351,11 +408,20 @@ function SciMLBase.reinit!(integ::IBMIntegrator, u0=integ.prob.u0; t0::Real=inte
     setfield!(integ, :rng, rng)
     setfield!(integ, :world, _new_world(prob, rng))
     setfield!(integ, :t, Float64(t0))
+    setfield!(integ, :p, prob.p)
     integ.retcode = SciMLBase.ReturnCode.Default
     setfield!(integ, :_fresh, false)
     setfield!(integ, :_modified, false)
     empty!(integ.sol_u)
     empty!(integ.sol_t)
+    for cb in integ.callbacks
+        u_before = copy(integ.u)
+        cb.initialize(cb, integ.u, integ.t, integ)
+        if getfield(integ, :_modified) || getfield(integ, :_u) != u_before
+            setfield!(integ, :_modified, true)
+            _sync!(integ)
+        end
+    end
     _save!(integ)
     return integ
 end
@@ -417,17 +483,31 @@ end
 The result of `solve(prob::IBMProblem, ...)`: the saved states `u` (binned or staged counts)
 at times `t`, the problem, and the `retcode`.
 """
-struct IBMSolution{P<:IBMProblem}
+struct IBMSolution{P<:IBMProblem} <:
+       SciMLBase.AbstractTimeseriesSolution{Vector{Float64},1,Vector{Vector{Float64}}}
     u::Vector{Vector{Float64}}
     t::Vector{Float64}
     prob::P
+    alg::IBMStepping
     retcode::SciMLBase.ReturnCode.T
 end
 
+function IBMSolution(u::Vector{Vector{Float64}}, t::Vector{Float64}, prob::P,
+                     retcode::SciMLBase.ReturnCode.T) where {P<:IBMProblem}
+    return IBMSolution{P}(u, t, prob, IBMStepping(), retcode)
+end
+
+Base.IndexStyle(::Type{<:IBMSolution}) = IndexLinear()
 Base.length(sol::IBMSolution) = length(sol.u)
+Base.size(sol::IBMSolution) = (length(sol.u),)
+Base.getindex(sol::IBMSolution, i::Int) = sol.u[i]
+function SciMLBase.solution_slice(sol::IBMSolution, I)
+    return IBMSolution(sol.u[I], sol.t[I], sol.prob, sol.alg, sol.retcode)
+end
 function Base.show(io::IO, sol::IBMSolution)
     return print(io, "IBMSolution (", length(sol.t), " saved states, retcode ", sol.retcode, ")")
 end
+Base.show(io::IO, ::MIME"text/plain", sol::IBMSolution) = show(io, sol)
 
 """
     successful_retcode(sol::IBMSolution) -> Bool

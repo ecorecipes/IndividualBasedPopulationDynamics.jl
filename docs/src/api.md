@@ -77,3 +77,12 @@ IndividualBasedPopulationDynamics.SciMLBase.check_error(::IBMIntegrator)
 IndividualBasedPopulationDynamics.SciMLBase.successful_retcode(::IBMSolution)
 IndividualBasedPopulationDynamics.SciMLBase.EnsembleProblem(::IBMProblem)
 ```
+
+## Decision-analysis interface
+
+```@docs
+IndividualBasedPopulationDynamics.EcologicalInterfaces.with_parameters(::IBMProblem, ::Any)
+IndividualBasedPopulationDynamics.EcologicalInterfaces.apply_action(::IBMProblem, ::Any)
+IndividualBasedPopulationDynamics.EcologicalInterfaces.simulate(::IBMProblem)
+IndividualBasedPopulationDynamics.EcologicalInterfaces.outcome(::IBMProblem, ::IBMSolution)
+```

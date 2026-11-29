@@ -17,6 +17,8 @@ import Ark
 import Random
 import SciMLBase
 import CommonSolve
+import EcologicalInterfaces
+using EcologicalInterfaces: NoIntervention
 using CommonSolve: init, step!, solve, solve!
 using SciMLBase: remake, reinit!, set_u!, terminate!
 using StructuredPopulationCore: sample_survives, sample_growth,
@@ -666,5 +668,6 @@ function ibm_run_stage!(world, tspan; dt::Real, saveat::Real = dt, n_stages::Int
 end
 
 include("integrator.jl")
+include("interfaces.jl")
 
 end # module

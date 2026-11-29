@@ -162,4 +162,5 @@ import ResilienceCore
     end
 
     include("test_integrator.jl")
+    include("test_interfaces.jl")
 end
