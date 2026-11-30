@@ -19,9 +19,7 @@ Vital-rate *sampling* is delegated to the
 [`StructuredPopulationCore`](https://github.com/ecorecipes/StructuredPopulationCore.jl)
 sampler interface, whose analytic methods for the
 [`IntegralProjectionModels.jl`](https://github.com/ecorecipes/IntegralProjectionModels.jl)
-vital-rate types are loaded automatically. A categorical specification can also be
-lowered to an individual-based realization via `IBMStageTarget` in
-[`CategoricalPopulationDynamics.jl`](https://github.com/ecorecipes/CategoricalPopulationDynamics.jl).
+vital-rate types are loaded automatically.
 
 ## Installation
 
