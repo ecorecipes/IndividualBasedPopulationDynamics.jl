@@ -21,7 +21,7 @@ StructuredPopulationCore = {rev = "main", url = "https://github.com/ecorecipes/P
 
 [compat]
 CommonSolve = "0.2"
-DynamicalResilience = "0.3"
+DynamicalResilience = "0.3, 0.4"
 EcologicalInterfaces = "0.1"
 IntegralProjectionModels = "0.2"
 Random = "1"
