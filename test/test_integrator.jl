@@ -12,16 +12,16 @@ IBPD = IndividualBasedPopulationDynamics
     n0 = zeros(nbins)
     n0[15:25] .= 40.0                                  # 440 individuals, z ≈ 1.4–2.5
     rates = VitalRates(s, g, f)
-    prob = IBMProblem(rates, n0, (0, 10); domain=dom, seed=1)
+    prob = IBMProblem(rates, n0, (0, 10); domain = dom, seed = 1)
 
     @testset "construction" begin
         @test_throws ArgumentError IBMProblem(rates, n0, (0, 10))               # no domain
-        @test_throws ArgumentError IBMProblem(rates, n0, (0, 10); domain=dom, dt=0.5)
-        @test_throws ArgumentError IBMProblem(rates, n0[1:5], (0, 10); domain=dom)
-        @test_throws ArgumentError IBMProblem(rates, -n0, (0, 10); domain=dom)
-        @test_throws ArgumentError IBMProblem(rates, n0, (0, 10); domain=dom, eviction=:bounce)
-        @test_throws ArgumentError IBMProblem((1, 2), n0, (0, 10); domain=dom)
-        @test remake(prob; seed=5).seed == 5 && remake(prob; tspan=3).tspan == (0, 3)
+        @test_throws ArgumentError IBMProblem(rates, n0, (0, 10); domain = dom, dt = 0.5)
+        @test_throws ArgumentError IBMProblem(rates, n0[1:5], (0, 10); domain = dom)
+        @test_throws ArgumentError IBMProblem(rates, -n0, (0, 10); domain = dom)
+        @test_throws ArgumentError IBMProblem(rates, n0, (0, 10); domain = dom, eviction = :bounce)
+        @test_throws ArgumentError IBMProblem((1, 2), n0, (0, 10); domain = dom)
+        @test remake(prob; seed = 5).seed == 5 && remake(prob; tspan = 3).tspan == (0, 3)
         @test occursin("discrete-time", sprint(show, prob))
         @test prob isa SciMLBase.AbstractSciMLProblem
     end
@@ -42,7 +42,7 @@ IBPD = IndividualBasedPopulationDynamics
         @test integ.t == 10
         terminate!(integ)
         @test SciMLBase.check_error(integ) == SciMLBase.ReturnCode.Terminated
-        sol = solve(prob; saveat=5)
+        sol = solve(prob; saveat = 5)
         @test sol.t == [0, 5, 10] && SciMLBase.successful_retcode(sol)
         @test sol.u[end] == solve(prob).u[end]         # saving does not touch the randomness
         @test occursin("individuals", sprint(show, init(prob)))
@@ -81,8 +81,8 @@ IBPD = IndividualBasedPopulationDynamics
         r = [IBPD._round_count(Random.Xoshiro(k), 2.3) for k in 1:4000]
         @test issubset(unique(r), [2, 3]) && abs(mean(r) - 2.3) < 4 * sqrt(0.21 / 4000)
         # a seed given to init is remake(prob; seed)
-        b1 = init(prob; seed=7)
-        b2 = init(remake(prob; seed=7))
+        b1 = init(prob; seed = 7)
+        b2 = init(remake(prob; seed = 7))
         step!(b1, 3, true)
         step!(b2, 3, true)
         @test b1.u == b2.u && b1.u != (step!(init(prob), 3, true)).u
@@ -90,8 +90,10 @@ IBPD = IndividualBasedPopulationDynamics
 
     @testset "continuous-time and stage-structured models" begin
         cdom = SPC.ContinuousDomain(0.0, 10.0, 20)
-        cp = IBMProblem(CTVitalRates(x -> 0.1, x -> 0.2, x -> 0.25, rng -> 1.0),
-                        fill(10.0, 20), (0.0, 2.0); domain=cdom, dt=0.1, seed=2)
+        cp = IBMProblem(
+            CTVitalRates(x -> 0.1, x -> 0.2, x -> 0.25, rng -> 1.0),
+            fill(10.0, 20), (0.0, 2.0); domain = cdom, dt = 0.1, seed = 2
+        )
         ci = init(cp)
         step!(ci, 0.5, true)
         @test ci.t ≈ 0.5
@@ -102,8 +104,10 @@ IBPD = IndividualBasedPopulationDynamics
         death = [0.1, 0.1, 0.2]
         birth = zeros(3, 3)
         birth[1, 3] = 0.6
-        sp = IBMProblem(StageVitalRates(Qtrans, death, birth), [100.0, 50.0, 20.0],
-                        (0.0, 1.0); dt=0.01, seed=3)
+        sp = IBMProblem(
+            StageVitalRates(Qtrans, death, birth), [100.0, 50.0, 20.0],
+            (0.0, 1.0); dt = 0.01, seed = 3
+        )
         si = init(sp)
         @test si.u == [100, 50, 20]
         step!(si, 0.2, true)
@@ -111,19 +115,27 @@ IBPD = IndividualBasedPopulationDynamics
         set_u!(si, [0.0, 50.0, 20.0])
         IBPD._sync!(si)
         @test stage_counts(si.world, 3) == [0, 50, 20]
-        @test_throws ArgumentError IBMProblem(StageVitalRates(Qtrans, death, birth), [1.0, 2.0],
-                                              (0.0, 1.0))
+        @test_throws ArgumentError IBMProblem(
+            StageVitalRates(Qtrans, death, birth), [1.0, 2.0],
+            (0.0, 1.0)
+        )
     end
 
     @testset "ensembles" begin
-        sim = solve(SciMLBase.EnsembleProblem(prob), IBMStepping(), SciMLBase.EnsembleSerial();
-                    trajectories=3, saveat=10)
+        sim = solve(
+            SciMLBase.EnsembleProblem(prob), IBMStepping(), SciMLBase.EnsembleSerial();
+            trajectories = 3, saveat = 10
+        )
         @test [sol.prob.seed for sol in sim.u] == UInt64.(2:4)
         @test length(unique(sol.u[end] for sol in sim.u)) > 1
-        seeded = solve(SciMLBase.EnsembleProblem(prob), IBMStepping(),
-                       SciMLBase.EnsembleThreads(); trajectories=3, seed=42, saveat=10)
-        again = solve(SciMLBase.EnsembleProblem(prob), IBMStepping(),
-                      SciMLBase.EnsembleSerial(); trajectories=3, seed=42, saveat=10)
+        seeded = solve(
+            SciMLBase.EnsembleProblem(prob), IBMStepping(),
+            SciMLBase.EnsembleThreads(); trajectories = 3, seed = 42, saveat = 10
+        )
+        again = solve(
+            SciMLBase.EnsembleProblem(prob), IBMStepping(),
+            SciMLBase.EnsembleSerial(); trajectories = 3, seed = 42, saveat = 10
+        )
         @test [sol.u[end] for sol in seeded.u] == [sol.u[end] for sol in again.u]
     end
 
@@ -133,12 +145,14 @@ IBPD = IndividualBasedPopulationDynamics
         # one, at about the rate ln(λ₁/|λ₂|) of the IPM it approximates, until demographic
         # noise (common random numbers end at the pulse) sets a floor of order 1/√N. The fit
         # window stays above that floor.
-        big = IBMProblem(rates, n0 .* 20, (0, 22); domain=dom, seed=11)   # 8800 individuals
+        big = IBMProblem(rates, n0 .* 20, (0, 22); domain = dom, seed = 11)   # 8800 individuals
         proportions(u) = u ./ max(sum(u), 1)
         cull(u, rng) = (v = copy(u); v[1:15] .= 0; v)
-        rec = DynamicalResilience.recovery(big, IBMStepping(); perturb=cull,
-                                           observe=proportions, t_pulse=8, horizon=14,
-                                           interval=1, window=(1.0, 0.08))
+        rec = DynamicalResilience.recovery(
+            big, IBMStepping(); perturb = cull,
+            observe = proportions, t_pulse = 8, horizon = 14,
+            interval = 1, window = (1.0, 0.08)
+        )
         @test rec.retcode == :Success
         @test rec.distance[1] > 0.1                    # a large pulse to the distribution
         @test median(rec.distance[(end - 4):end]) < rec.distance[1] / 4

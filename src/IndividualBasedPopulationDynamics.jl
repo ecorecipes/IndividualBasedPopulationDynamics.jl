@@ -103,10 +103,12 @@ Build an Ark `World` of `Size` entities for an individual-based realization, wit
 the vital rates, RNG, domain, and eviction policy stored as resources and one
 entity spawned per value in `traits0`.
 """
-function ibm_world(survival, growth, fecundity, domain;
+function ibm_world(
+        survival, growth, fecundity, domain;
         rng::Random.AbstractRNG = Random.default_rng(),
         traits0::AbstractVector = Float64[],
-        eviction::Symbol = :reflect)
+        eviction::Symbol = :reflect
+    )
     world = Ark.World(Size)
     Ark.add_resource!(world, RNGResource(rng))
     Ark.add_resource!(world, VitalRates(survival, growth, fecundity))
@@ -251,10 +253,12 @@ death (rate `mortality(x)`) and birth (rate `fecundity(x)`, offspring trait from
 `recruit(rng)`) jumps. This is the individual-level dual of a PSPM transport
 problem (`flow`=velocity, `mortality`=mortality, births=boundary/fecundity).
 """
-function ibm_world_ct(flow, mortality, fecundity, recruit, domain;
+function ibm_world_ct(
+        flow, mortality, fecundity, recruit, domain;
         rng::Random.AbstractRNG = Random.default_rng(),
         traits0::AbstractVector = Float64[],
-        eviction::Symbol = :reflect)
+        eviction::Symbol = :reflect
+    )
     world = Ark.World(Size)
     Ark.add_resource!(world, RNGResource(rng))
     Ark.add_resource!(world, CTVitalRates(flow, mortality, fecundity, recruit))
@@ -279,8 +283,10 @@ function ibm_step_ct!(world, dt)
     rng = Ark.get_resource(world, RNGResource).rng
     domain = Ark.get_resource(world, DomainResource).domain
     mode = Ark.get_resource(world, EvictionPolicy).mode
-    return _ibm_step_ct!(world, float(dt), rng, vr.flow, vr.mortality, vr.fecundity,
-        vr.recruit, domain, mode)
+    return _ibm_step_ct!(
+        world, float(dt), rng, vr.flow, vr.mortality, vr.fecundity,
+        vr.recruit, domain, mode
+    )
 end
 
 function _ibm_step_ct!(world, dt, rng, flow, mortality, fecundity, recruit, domain, mode::Symbol)
@@ -371,13 +377,18 @@ to all-ones (the exact IBM). Demographic events use exact aggregate draws
 (`Binomial` survivors, `Poisson` offspring), so total-count statistics match the
 unweighted IBM while the entity count stays small.
 """
-function ibm_world_super(survival, growth, fecundity, domain;
+function ibm_world_super(
+        survival, growth, fecundity, domain;
         rng::Random.AbstractRNG = Random.default_rng(),
         traits0::AbstractVector = Float64[],
         weights0::AbstractVector{<:Integer} = ones(Int, length(traits0)),
-        eviction::Symbol = :reflect)
-    length(weights0) == length(traits0) || throw(DimensionMismatch(
-        "weights0 and traits0 must have equal length"))
+        eviction::Symbol = :reflect
+    )
+    length(weights0) == length(traits0) || throw(
+        DimensionMismatch(
+            "weights0 and traits0 must have equal length"
+        )
+    )
     world = Ark.World(Size, Weight)
     Ark.add_resource!(world, RNGResource(rng))
     Ark.add_resource!(world, VitalRates(survival, growth, fecundity))
@@ -550,9 +561,11 @@ IBM — a pure-jump Markov process whose mean is the finite-state generator
 is the offspring matrix `birth[to, from]`). One entity is spawned per entry of
 `stages0`.
 """
-function ibm_world_stage(Qtrans, death, birth;
+function ibm_world_stage(
+        Qtrans, death, birth;
         rng::Random.AbstractRNG = Random.default_rng(),
-        stages0::AbstractVector{<:Integer} = Int[])
+        stages0::AbstractVector{<:Integer} = Int[]
+    )
     world = Ark.World(Stage)
     Ark.add_resource!(world, RNGResource(rng))
     Ark.add_resource!(world, StageVitalRates(Qtrans, death, birth))

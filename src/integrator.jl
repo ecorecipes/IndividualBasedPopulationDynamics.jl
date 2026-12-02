@@ -43,10 +43,10 @@ step: in a bin (or stage) that must lose individuals, that many are removed unif
 random among those in it; in one that must gain, new individuals are added with traits
 uniform in the bin. So a perturbation acts at the resolution of the mesh.
 """
-struct IBMProblem{R,D,T<:Real,P,CB} <: SciMLBase.AbstractSciMLProblem
+struct IBMProblem{R, D, T <: Real, P, CB} <: SciMLBase.AbstractSciMLProblem
     rates::R
     u0::Vector{Float64}
-    tspan::Tuple{T,T}
+    tspan::Tuple{T, T}
     domain::D
     dt::Float64
     seed::UInt64
@@ -58,9 +58,11 @@ end
 _stage_model(r) = r isa StageVitalRates
 _nstates(r, domain) = _stage_model(r) ? size(r.Qtrans, 1) : domain.n_meshpoints
 
-function IBMProblem(rates, u0, tspan; domain=nothing, dt::Real=1, seed::Integer=0,
-                    eviction::Symbol=:reflect, p=nothing, callback=nothing)
-    rates isa Union{VitalRates,CTVitalRates,StageVitalRates} ||
+function IBMProblem(
+        rates, u0, tspan; domain = nothing, dt::Real = 1, seed::Integer = 0,
+        eviction::Symbol = :reflect, p = nothing, callback = nothing
+    )
+    rates isa Union{VitalRates, CTVitalRates, StageVitalRates} ||
         throw(ArgumentError("rates must be VitalRates, CTVitalRates or StageVitalRates, got $(typeof(rates))"))
     _stage_model(rates) || domain !== nothing ||
         throw(ArgumentError("a size-structured model needs `domain` (the mesh its state is binned on)"))
@@ -75,12 +77,16 @@ function IBMProblem(rates, u0, tspan; domain=nothing, dt::Real=1, seed::Integer=
     all(x -> x >= 0, u0) || throw(ArgumentError("u0 holds counts, which cannot be negative"))
     t0, t1 = tspan isa Real ? (zero(tspan), tspan) : tspan
     T = promote_type(typeof(t0), typeof(t1))
-    return IBMProblem(rates, Vector{Float64}(u0), (T(t0), T(t1)), domain, Float64(dt),
-                      UInt64(seed), eviction, p, callback)
+    return IBMProblem(
+        rates, Vector{Float64}(u0), (T(t0), T(t1)), domain, Float64(dt),
+        UInt64(seed), eviction, p, callback
+    )
 end
 
-function IBMProblem(rates, u0, tspan, p; domain=nothing, dt::Real=1, seed::Integer=0,
-                    eviction::Symbol=:reflect, callback=nothing)
+function IBMProblem(
+        rates, u0, tspan, p; domain = nothing, dt::Real = 1, seed::Integer = 0,
+        eviction::Symbol = :reflect, callback = nothing
+    )
     return IBMProblem(rates, u0, tspan; domain, dt, seed, eviction, p, callback)
 end
 
@@ -91,27 +97,35 @@ A copy of the problem with some fields changed, for example `remake(prob; seed=2
 another replicate, `remake(prob; u0=n)` for another initial population, or
 `remake(prob; p=..., callback=...)`.
 """
-function SciMLBase.remake(prob::IBMProblem; rates=prob.rates, u0=prob.u0, tspan=prob.tspan,
-                          domain=prob.domain, dt=prob.dt, seed=prob.seed,
-                          eviction=prob.eviction, p=prob.p, callback=prob.callback)
+function SciMLBase.remake(
+        prob::IBMProblem; rates = prob.rates, u0 = prob.u0, tspan = prob.tspan,
+        domain = prob.domain, dt = prob.dt, seed = prob.seed,
+        eviction = prob.eviction, p = prob.p, callback = prob.callback
+    )
     return IBMProblem(rates, u0, tspan; domain, dt, seed, eviction, p, callback)
 end
 
 function Base.show(io::IO, p::IBMProblem)
     kind = p.rates isa VitalRates ? "discrete-time" :
-           p.rates isa CTVitalRates ? "continuous-time" : "stage-structured"
-    return print(io, "IBMProblem (", kind, ", ", length(p.u0), " states, tspan = ", p.tspan,
-                 ", seed = ", p.seed, ")")
+        p.rates isa CTVitalRates ? "continuous-time" : "stage-structured"
+    return print(
+        io, "IBMProblem (", kind, ", ", length(p.u0), " states, tspan = ", p.tspan,
+        ", seed = ", p.seed, ")"
+    )
 end
 
 # --- worlds ---------------------------------------------------------------------------------
 
-_bin(z, domain) = clamp(floor(Int, (z - domain.lower) /
-                                  ((domain.upper - domain.lower) / domain.n_meshpoints)) + 1,
-                        1, domain.n_meshpoints)
+_bin(z, domain) = clamp(
+    floor(
+        Int, (z - domain.lower) /
+            ((domain.upper - domain.lower) / domain.n_meshpoints)
+    ) + 1,
+    1, domain.n_meshpoints
+)
 _trait_in_bin(rng, b, domain) = domain.lower +
-                                (b - 1 + rand(rng)) * (domain.upper - domain.lower) /
-                                domain.n_meshpoints
+    (b - 1 + rand(rng)) * (domain.upper - domain.lower) /
+    domain.n_meshpoints
 
 # stochastic rounding keeping the expectation
 _round_count(rng, x) = (k = floor(Int, x); k + (rand(rng) < x - k))
@@ -119,10 +133,12 @@ _round_count(rng, x) = (k = floor(Int, x); k + (rand(rng) < x - k))
 function _new_world(prob::IBMProblem, rng)
     r = prob.rates
     world = if r isa VitalRates
-        ibm_world(r.survival, r.growth, r.fecundity, prob.domain; rng, eviction=prob.eviction)
+        ibm_world(r.survival, r.growth, r.fecundity, prob.domain; rng, eviction = prob.eviction)
     elseif r isa CTVitalRates
-        ibm_world_ct(r.flow, r.mortality, r.fecundity, r.recruit, prob.domain; rng,
-                     eviction=prob.eviction)
+        ibm_world_ct(
+            r.flow, r.mortality, r.fecundity, r.recruit, prob.domain; rng,
+            eviction = prob.eviction
+        )
     else
         ibm_world_stage(r.Qtrans, r.death, r.birth; rng)
     end
@@ -169,7 +185,7 @@ function _members(world, prob::IBMProblem)
 end
 
 # change the population to the counts `target` (rounded stochastically)
-function _apply_counts!(world, prob::IBMProblem, rng, target)
+function _apply_counts!(world::Ark.World, prob::IBMProblem, rng, target)
     length(target) == length(prob.u0) ||
         throw(ArgumentError("the state has $(length(prob.u0)) entries, got $(length(target))"))
     all(x -> x >= 0, target) || throw(ArgumentError("counts cannot be negative"))
@@ -198,7 +214,7 @@ end
 function _advance!(world, prob::IBMProblem)
     r = prob.rates
     r isa VitalRates ? ibm_step!(world) :
-    r isa CTVitalRates ? ibm_step_ct!(world, prob.dt) : ibm_step_stage!(world, prob.dt)
+        r isa CTVitalRates ? ibm_step_ct!(world, prob.dt) : ibm_step_stage!(world, prob.dt)
     return world
 end
 
@@ -219,7 +235,7 @@ with the interface of a SciML integrator:
 - Changing `integ.u` in place takes effect before the next step once
   `derivative_discontinuity!(integ, true)` (or `u_modified!`) is called.
 """
-mutable struct IBMIntegrator{P<:IBMProblem,W,Pa,CB}
+mutable struct IBMIntegrator{P <: IBMProblem, W, Pa, CB}
     prob::P
     alg::IBMStepping
     world::W
@@ -266,12 +282,16 @@ function _ibm_callbacks(cs::SciMLBase.CallbackSet)
         throw(ArgumentError("continuous callbacks are not supported for IBMProblem"))
     return Tuple(cs.discrete_callbacks)
 end
-function _ibm_callbacks(cbs::Union{Tuple,AbstractVector})
+function _ibm_callbacks(cbs::Union{Tuple, AbstractVector})
     return Tuple(Iterators.flatten(map(_ibm_callbacks, cbs)))
 end
 function _ibm_callbacks(f::Function)
-    return (SciMLBase.DiscreteCallback((u, t, integ) -> true, f;
-                                       save_positions=(false, false)),)
+    return (
+        SciMLBase.DiscreteCallback(
+            (u, t, integ) -> true, f;
+            save_positions = (false, false)
+        ),
+    )
 end
 function _ibm_callbacks(cb)
     throw(ArgumentError("callback must be a DiscreteCallback, CallbackSet, Function, or collection thereof, got $(typeof(cb))"))
@@ -306,15 +326,15 @@ function _sync!(integ::IBMIntegrator)
 end
 
 function _should_save(integ::IBMIntegrator)
-    integ.save_end && integ.t >= integ.prob.tspan[2] - 1e-9 * integ.prob.dt && return true
+    integ.save_end && integ.t >= integ.prob.tspan[2] - 1.0e-9 * integ.prob.dt && return true
     s = integ.saveat
     s === nothing && return integ.save_everystep
     t0 = integ.prob.tspan[1]
     if s isa Real
         k = round((integ.t - t0) / s)
-        return abs(integ.t - t0 - k * s) <= 1e-9 * max(1.0, abs(integ.t))
+        return abs(integ.t - t0 - k * s) <= 1.0e-9 * max(1.0, abs(integ.t))
     end
-    return any(x -> abs(x - integ.t) <= 1e-9 * max(1.0, abs(x)), s)
+    return any(x -> abs(x - integ.t) <= 1.0e-9 * max(1.0, abs(x)), s)
 end
 
 function _save!(integ::IBMIntegrator)
@@ -332,17 +352,21 @@ Set up an [`IBMProblem`](@ref) for stepping. `seed` runs with that seed instead 
 problem's; `saveat` is a spacing or a collection of times at which `solve!` records the
 state; `callback` is combined with `prob.callback` (problem's first).
 """
-function CommonSolve.init(prob::IBMProblem, alg::IBMStepping=IBMStepping(); seed=nothing,
-                          saveat=nothing, save_everystep::Bool=saveat === nothing,
-                          save_start::Bool=true, save_end::Bool=true, callback=nothing)
-    seed === nothing || (prob = SciMLBase.remake(prob; seed=seed))
+function CommonSolve.init(
+        prob::IBMProblem, alg::IBMStepping = IBMStepping(); seed = nothing,
+        saveat = nothing, save_everystep::Bool = saveat === nothing,
+        save_start::Bool = true, save_end::Bool = true, callback = nothing
+    )
+    seed === nothing || (prob = SciMLBase.remake(prob; seed = seed))
     saveat isa Real && saveat <= 0 && throw(ArgumentError("saveat must be positive, got $saveat"))
     cbs = (_ibm_callbacks(prob.callback)..., _ibm_callbacks(callback)...)
     rng = Random.Xoshiro(prob.seed)
     world = _new_world(prob, rng)
-    integ = IBMIntegrator(prob, alg, world, rng, Float64(prob.tspan[1]), prob.p,
-                          SciMLBase.ReturnCode.Default, saveat, save_everystep, save_end,
-                          Vector{Float64}[], Float64[], cbs, Float64[], false, false)
+    integ = IBMIntegrator(
+        prob, alg, world, rng, Float64(prob.tspan[1]), prob.p,
+        SciMLBase.ReturnCode.Default, saveat, save_everystep, save_end,
+        Vector{Float64}[], Float64[], cbs, Float64[], false, false
+    )
     for cb in cbs
         u_before = copy(integ.u)
         cb.initialize(cb, integ.u, integ.t, integ)
@@ -355,10 +379,10 @@ function CommonSolve.init(prob::IBMProblem, alg::IBMStepping=IBMStepping(); seed
     return integ
 end
 
-_finished(integ::IBMIntegrator) = integ.t >= integ.prob.tspan[2] - 1e-9 * integ.prob.dt ||
-                                  integ.retcode == SciMLBase.ReturnCode.Terminated
+_finished(integ::IBMIntegrator) = integ.t >= integ.prob.tspan[2] - 1.0e-9 * integ.prob.dt ||
+    integ.retcode == SciMLBase.ReturnCode.Terminated
 
-function CommonSolve.step!(integ::IBMIntegrator, n::Integer=1)
+function CommonSolve.step!(integ::IBMIntegrator, n::Integer = 1)
     for _ in 1:n
         _finished(integ) && break
         _sync!(integ)
@@ -376,10 +400,10 @@ function CommonSolve.step!(integ::IBMIntegrator, dt::Real, stop_at_tdt::Bool)
     dt >= 0 || throw(ArgumentError("dt must be non-negative, got $dt"))
     steps = dt / integ.prob.dt
     whole = round(steps)
-    if stop_at_tdt && abs(steps - whole) > 1e-9 * max(1.0, steps)
+    if stop_at_tdt && abs(steps - whole) > 1.0e-9 * max(1.0, steps)
         throw(ArgumentError("the model steps by $(integ.prob.dt), so it cannot stop exactly after dt = $dt"))
     end
-    return step!(integ, stop_at_tdt ? Int(whole) : ceil(Int, steps - 1e-9))
+    return step!(integ, stop_at_tdt ? Int(whole) : ceil(Int, steps - 1.0e-9))
 end
 
 function CommonSolve.solve!(integ::IBMIntegrator)
@@ -401,8 +425,8 @@ Restart from the counts `u0` at time `t0` with a fresh world and the random numb
 restarted from the problem's seed, discarding the saved states: reinitialising with the same
 `u0` and `t0` replays the run exactly.
 """
-function SciMLBase.reinit!(integ::IBMIntegrator, u0=integ.prob.u0; t0::Real=integ.prob.tspan[1])
-    prob = u0 === integ.prob.u0 ? integ.prob : SciMLBase.remake(integ.prob; u0=u0)
+function SciMLBase.reinit!(integ::IBMIntegrator, u0 = integ.prob.u0; t0::Real = integ.prob.tspan[1])
+    prob = u0 === integ.prob.u0 ? integ.prob : SciMLBase.remake(integ.prob; u0 = u0)
     rng = Random.Xoshiro(prob.seed)
     setfield!(integ, :prob, prob)
     setfield!(integ, :rng, rng)
@@ -458,8 +482,10 @@ end
 
 Stop the run after the current step, for example when the population is extinct.
 """
-function SciMLBase.terminate!(integ::IBMIntegrator,
-                              retcode::SciMLBase.ReturnCode.T=SciMLBase.ReturnCode.Terminated)
+function SciMLBase.terminate!(
+        integ::IBMIntegrator,
+        retcode::SciMLBase.ReturnCode.T = SciMLBase.ReturnCode.Terminated
+    )
     integ.retcode = retcode
     return nothing
 end
@@ -472,7 +498,7 @@ end
 """
 function SciMLBase.check_error(integ::IBMIntegrator)
     return integ.retcode == SciMLBase.ReturnCode.Default ? SciMLBase.ReturnCode.Success :
-           integ.retcode
+        integ.retcode
 end
 
 # --- solutions and ensembles --------------------------------------------------------------
@@ -483,8 +509,8 @@ end
 The result of `solve(prob::IBMProblem, ...)`: the saved states `u` (binned or staged counts)
 at times `t`, the problem, and the `retcode`.
 """
-struct IBMSolution{P<:IBMProblem} <:
-       SciMLBase.AbstractTimeseriesSolution{Vector{Float64},1,Vector{Vector{Float64}}}
+struct IBMSolution{P <: IBMProblem} <:
+    SciMLBase.AbstractTimeseriesSolution{Vector{Float64}, 1, Vector{Vector{Float64}}}
     u::Vector{Vector{Float64}}
     t::Vector{Float64}
     prob::P
@@ -492,8 +518,10 @@ struct IBMSolution{P<:IBMProblem} <:
     retcode::SciMLBase.ReturnCode.T
 end
 
-function IBMSolution(u::Vector{Vector{Float64}}, t::Vector{Float64}, prob::P,
-                     retcode::SciMLBase.ReturnCode.T) where {P<:IBMProblem}
+function IBMSolution(
+        u::Vector{Vector{Float64}}, t::Vector{Float64}, prob::P,
+        retcode::SciMLBase.ReturnCode.T
+    ) where {P <: IBMProblem}
     return IBMSolution{P}(u, t, prob, IBMStepping(), retcode)
 end
 
@@ -522,7 +550,7 @@ SciMLBase.successful_retcode(sol::IBMSolution) = SciMLBase.successful_retcode(so
 Run the individual-based model over its `tspan` (`init` then `solve!`; keywords as for
 `init`).
 """
-function CommonSolve.solve(prob::IBMProblem, alg::IBMStepping=IBMStepping(); kwargs...)
+function CommonSolve.solve(prob::IBMProblem, alg::IBMStepping = IBMStepping(); kwargs...)
     return CommonSolve.solve!(CommonSolve.init(prob, alg; kwargs...))
 end
 
@@ -535,7 +563,7 @@ the ensemble is solved with a `seed` keyword.
 """
 function seed_trajectory(prob::IBMProblem, ctx)
     seed = ctx.sim_seed === nothing ? prob.seed + UInt64(ctx.sim_id) : UInt64(ctx.sim_seed)
-    return SciMLBase.remake(prob; seed=seed)
+    return SciMLBase.remake(prob; seed = seed)
 end
 
 """
@@ -545,7 +573,9 @@ An ensemble of independent replicates: by default each trajectory gets its own s
 ([`seed_trajectory`](@ref)). Solve it with `solve(ens, IBMStepping(), EnsembleThreads();
 trajectories)`.
 """
-function SciMLBase.EnsembleProblem(prob::IBMProblem; prob_func=seed_trajectory,
-                                   safetycopy::Bool=false, kwargs...)
+function SciMLBase.EnsembleProblem(
+        prob::IBMProblem; prob_func = seed_trajectory,
+        safetycopy::Bool = false, kwargs...
+    )
     return invoke(SciMLBase.EnsembleProblem, Tuple{Any}, prob; prob_func, safetycopy, kwargs...)
 end
